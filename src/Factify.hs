@@ -955,6 +955,9 @@ getFieldReadResolvedFact'' loc fqn
 getFieldReadOf1stPartyImportedNameFact :: Location -> Fqn.Fqn -> Maybe Kbgen.Fact
 getFieldReadOf1stPartyImportedNameFact loc (Fqn.FieldedAccess (Fqn.FirstPartyImport (Fqn.FirstPartyImportContent f (Just name))) (Token.FieldName (Token.Named field _))) =
     Just (Kbgen.FieldReadOf1stPartyImportedNameCtor (Kbgen.FieldReadOf1stPartyImportedName (Kbgen.FieldRead loc) (Kbgen.FieldName field) (Kbgen.ImportedName name) (Kbgen.ImportedFromFile f)))
+-- | @pkg.Name@ with @pkg@ a 1st party package ( a dir import, go ) : a function passed by name
+getFieldReadOf1stPartyImportedNameFact loc (Fqn.FieldedAccess (Fqn.FirstPartyDirImport (Fqn.FirstPartyDirImportContent d _)) (Token.FieldName (Token.Named field _))) =
+    Just (Kbgen.FieldReadOf1stPartyDirCtor (Kbgen.FieldReadOf1stPartyDir (Kbgen.FieldRead loc) (Kbgen.FieldName field) (Kbgen.ImportedFromDir d)))
 getFieldReadOf1stPartyImportedNameFact _ _ = Nothing
 
 isRootedAtThirdPartyImport :: Fqn.Fqn -> Bool
