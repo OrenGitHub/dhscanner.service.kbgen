@@ -917,6 +917,10 @@ getResolvedCallFacts' fqn@(Fqn.FieldedAccess (Fqn.FirstPartyImport (Fqn.FirstPar
         Kbgen.CallResolvedCtor (Kbgen.CallResolved call (Kbgen.Resolved fqn)),
         Kbgen.CallMethodOf1stPartyImportedNameCtor (Kbgen.CallMethodOf1stPartyImportedName call (Kbgen.MethodName m) (Kbgen.ImportedName name) (Kbgen.ImportedFromFile f))
     ]
+getResolvedCallFacts' fqn@(Fqn.FieldedAccess (Fqn.FieldedAccess (Fqn.FirstPartyDirImport (Fqn.FirstPartyDirImportContent d _)) (Token.FieldName (Token.Named name _))) (Token.FieldName (Token.Named m _))) call = Set.fromList [
+        Kbgen.CallResolvedCtor (Kbgen.CallResolved call (Kbgen.Resolved fqn)),
+        Kbgen.CallMethodOf1stPartyDirNameCtor (Kbgen.CallMethodOf1stPartyDirName call (Kbgen.MethodName m) (Kbgen.ImportedName name) (Kbgen.ImportedFromDir d))
+    ]
 getResolvedCallFacts' fqn@(Fqn.FieldedAccess (Fqn.ReturnTypeOf returnValue _) (Token.FieldName (Token.Named m _))) call = Set.fromList [
         Kbgen.CallResolvedCtor (Kbgen.CallResolved call (Kbgen.Resolved fqn)),
         Kbgen.CallMethodOfReturnValueCtor (Kbgen.CallMethodOfReturnValue call (Kbgen.MethodName m) (Kbgen.ReturnValue returnValue))
@@ -1042,7 +1046,8 @@ classDef m = let
     loc = Token.getClassNameLocation name
     c = Kbgen.Class loc
     f = Kbgen.ClassDefinedInFile (Location.filename loc)
-    in Set.singleton (Kbgen.ClassDefCtor (Kbgen.ClassDef c name f))
+    d = Kbgen.ClassDefinedInDir (takeDirectory (Location.filename loc))
+    in Set.fromList [ Kbgen.ClassDefCtor (Kbgen.ClassDef c name f), Kbgen.ClassDefInDirCtor (Kbgen.ClassDefInDir c d) ]
 
 methodOfClass :: Callable.MethodContent -> Set Kbgen.Fact
 methodOfClass m = let
