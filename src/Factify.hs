@@ -925,12 +925,18 @@ getResolvedCallFacts' fqn@(Fqn.FieldedAccess (Fqn.ReturnTypeOf returnValue _) (T
         Kbgen.CallResolvedCtor (Kbgen.CallResolved call (Kbgen.Resolved fqn)),
         Kbgen.CallMethodOfReturnValueCtor (Kbgen.CallMethodOfReturnValue call (Kbgen.MethodName m) (Kbgen.ReturnValue returnValue))
     ]
+-- | a method called on what a 1st party method returns ( @this.lookup( k ).call( .. )@ ) :
+--   the inner call is the method call itself
+getResolvedCallFacts' fqn@(Fqn.FieldedAccess (Fqn.CallMethodOfClass inner _ _) (Token.FieldName (Token.Named m _))) call = Set.fromList [
+        Kbgen.CallResolvedCtor (Kbgen.CallResolved call (Kbgen.Resolved fqn)),
+        Kbgen.CallMethodOfReturnValueCtor (Kbgen.CallMethodOfReturnValue call (Kbgen.MethodName m) (Kbgen.ReturnValue inner))
+    ]
 getResolvedCallFacts' fqn call = Set.singleton (Kbgen.CallResolvedCtor (Kbgen.CallResolved call (Kbgen.Resolved fqn)))
 
 -- | @kb_field_read_resolved( FieldRead, Fqn )@ -- only for field reads
 -- rooted at a third party import ( @RequestMethod.GET@ ), where the fqn
--- says something; @this.x@ and reads off unknown values are skipped to
--- keep the KB small. So are reads that are a call's callee
+-- says something; reads off unknown values are skipped to keep the KB
+-- small ( @this.x@ gets 'Kbgen.FieldReadOfClass' instead ). So are reads that are a call's callee
 -- ( @StringUtils.isBlank@ ) : 'CallResolved' already carries their fqn.
 getFieldReadsRelatedFacts :: Cfg -> Set Kbgen.Fact
 getFieldReadsRelatedFacts cfg = getFieldReadsRelatedFacts' (calleeLocations cfg) (instructions cfg)
@@ -962,6 +968,10 @@ getFieldReadOf1stPartyImportedNameFact loc (Fqn.FieldedAccess (Fqn.FirstPartyImp
 -- | @pkg.Name@ with @pkg@ a 1st party package ( a dir import, go ) : a function passed by name
 getFieldReadOf1stPartyImportedNameFact loc (Fqn.FieldedAccess (Fqn.FirstPartyDirImport (Fqn.FirstPartyDirImportContent d _)) (Token.FieldName (Token.Named field _))) =
     Just (Kbgen.FieldReadOf1stPartyDirCtor (Kbgen.FieldReadOf1stPartyDir (Kbgen.FieldRead loc) (Kbgen.FieldName field) (Kbgen.ImportedFromDir d)))
+-- | @this.f@ off an instance of a 1st party class, used as a value : a method
+--   kept by reference ( a dispatch table ), the read twin of 'Kbgen.CallMethodOfClass'
+getFieldReadOf1stPartyImportedNameFact loc (Fqn.FieldedAccess (Fqn.ClassInstance (Fqn.ClassInstanceContent _ c)) (Token.FieldName (Token.Named field _))) =
+    Just (Kbgen.FieldReadOfClassCtor (Kbgen.FieldReadOfClass (Kbgen.FieldRead loc) (Kbgen.FieldName field) (Kbgen.Class (Token.getClassNameLocation c))))
 getFieldReadOf1stPartyImportedNameFact _ _ = Nothing
 
 isRootedAtThirdPartyImport :: Fqn.Fqn -> Bool
