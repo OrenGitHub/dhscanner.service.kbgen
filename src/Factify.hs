@@ -6,6 +6,7 @@ where
 import Data.Set ( Set )
 import Data.Maybe ( mapMaybe )
 import qualified Data.Set as Set
+import qualified Data.Map as Map
 import qualified Data.List as List
 import qualified Data.Foldable as Foldable
 import System.FilePath ( takeDirectory )
@@ -939,10 +940,60 @@ getResolvedCallFacts' fqn call = Set.singleton (Kbgen.CallResolvedCtor (Kbgen.Ca
 -- small ( @this.x@ gets 'Kbgen.FieldReadOfClass' instead ). So are reads that are a call's callee
 -- ( @StringUtils.isBlank@ ) : 'CallResolved' already carries their fqn.
 getFieldReadsRelatedFacts :: Cfg -> Set Kbgen.Fact
-getFieldReadsRelatedFacts cfg = getFieldReadsRelatedFacts' (calleeLocations cfg) (instructions cfg)
+getFieldReadsRelatedFacts cfg = getFieldReadsRelatedFacts' (calleeLocations cfg) (instructions cfg) `Set.union` getCallMethodOfValueFacts (instructions cfg)
+
+-- | @kb_call_method_of_value( Call, Method, Receiver )@ -- a call whose
+-- callee is the field @Method@ read off a value but @this@ / @self@
+-- ( 'Kbgen.CallMethodOfClass' has those ) : @$post->author->notify()@
+getCallMethodOfValueFacts :: Set Bitcode.Instruction -> Set Kbgen.Fact
+getCallMethodOfValueFacts instructions' = let
+    is = Set.toList instructions'
+    fieldReads = Map.fromList [ (Bitcode.locationVariable output, (m, input)) | Bitcode.Instruction _ (Bitcode.FieldRead (Bitcode.FieldReadContent output input (Token.FieldName (Token.Named m _)))) <- is ]
+    fact c (m, input)
+        | isClassInstance (Bitcode.variableFqn input) = Nothing
+        | otherwise = Just (Kbgen.CallMethodOfValueCtor (Kbgen.CallMethodOfValue
+            (Kbgen.Call (Bitcode.callLocation c))
+            (Kbgen.MethodName m)
+            (Kbgen.Receiver (Bitcode.locationVariable input))))
+    in Set.fromList [ f | Bitcode.Instruction _ (Bitcode.Call c) <- is, Just r <- [ Map.lookup (Bitcode.locationVariable (Bitcode.callee c)) fieldReads ], Just f <- [ fact c r ] ]
 
 getFieldReadsRelatedFacts' :: Set Location -> Set Bitcode.Instruction -> Set Kbgen.Fact
-getFieldReadsRelatedFacts' callees = Set.fromList . mapMaybe (getFieldReadResolvedFact callees) . Set.toList
+getFieldReadsRelatedFacts' callees instructions' = let
+    is = Set.toList instructions'
+    in Set.fromList (
+        mapMaybe (getFieldReadResolvedFact callees) is ++
+        mapMaybe (getFieldReadOfValueFact callees) is ++
+        mapMaybe getFieldWriteOfClassFact is
+    )
+
+-- | @kb_field_read_of_value( FieldRead, Field, Receiver )@ -- a field read off
+-- any value but @this@ / @self@ ( 'Kbgen.FieldReadOfClass' has those ), and
+-- not a call's callee ( 'CallResolved' has those )
+getFieldReadOfValueFact :: Set Location -> Bitcode.Instruction -> Maybe Kbgen.Fact
+getFieldReadOfValueFact callees (Bitcode.Instruction _ (Bitcode.FieldRead (Bitcode.FieldReadContent output input (Token.FieldName (Token.Named field _)))))
+    | Set.member (Bitcode.locationVariable output) callees = Nothing
+    | isClassInstance (Bitcode.variableFqn input) = Nothing
+    | otherwise = Just (Kbgen.FieldReadOfValueCtor (Kbgen.FieldReadOfValue
+        (Kbgen.FieldRead (Bitcode.locationVariable output))
+        (Kbgen.FieldName field)
+        (Kbgen.Receiver (Bitcode.locationVariable input))))
+getFieldReadOfValueFact _ _ = Nothing
+
+-- | @kb_field_write_of_class( Value, Field, Class )@ -- @this.f = v@ in a
+-- method of a 1st party class
+getFieldWriteOfClassFact :: Bitcode.Instruction -> Maybe Kbgen.Fact
+getFieldWriteOfClassFact (Bitcode.Instruction _ (Bitcode.FieldWrite (Bitcode.FieldWriteContent output (Token.FieldName (Token.Named field _)) input))) =
+    case Bitcode.variableFqn output of
+        Fqn.ClassInstance (Fqn.ClassInstanceContent _ c) -> Just (Kbgen.FieldWriteOfClassCtor (Kbgen.FieldWriteOfClass
+            (Kbgen.AssignedValue (Bitcode.locationValue input))
+            (Kbgen.FieldName field)
+            (Kbgen.Class (Token.getClassNameLocation c))))
+        _ -> Nothing
+getFieldWriteOfClassFact _ = Nothing
+
+isClassInstance :: Fqn.Fqn -> Bool
+isClassInstance (Fqn.ClassInstance _) = True
+isClassInstance _ = False
 
 calleeLocations :: Cfg -> Set Location
 calleeLocations = Set.map (Bitcode.locationVariable . Bitcode.callee) . justCalls . instructions
