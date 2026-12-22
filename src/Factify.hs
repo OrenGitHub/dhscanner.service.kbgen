@@ -1023,6 +1023,10 @@ getFieldReadOf1stPartyImportedNameFact loc (Fqn.FieldedAccess (Fqn.FirstPartyDir
 --   kept by reference ( a dispatch table ), the read twin of 'Kbgen.CallMethodOfClass'
 getFieldReadOf1stPartyImportedNameFact loc (Fqn.FieldedAccess (Fqn.ClassInstance (Fqn.ClassInstanceContent _ c)) (Token.FieldName (Token.Named field _))) =
     Just (Kbgen.FieldReadOfClassCtor (Kbgen.FieldReadOfClass (Kbgen.FieldRead loc) (Kbgen.FieldName field) (Kbgen.Class (Token.getClassNameLocation c))))
+-- | @v.m@ with @v@ typed @pkg.Name@, @pkg@ a 1st party package ( go ) : a method
+--   used as a value ( a callback ), the read twin of 'Kbgen.CallMethodOf1stPartyDirName'
+getFieldReadOf1stPartyImportedNameFact loc (Fqn.FieldedAccess (Fqn.FieldedAccess (Fqn.FirstPartyDirImport (Fqn.FirstPartyDirImportContent d _)) (Token.FieldName (Token.Named name _))) (Token.FieldName (Token.Named field _))) =
+    Just (Kbgen.FieldReadOf1stPartyDirTypeCtor (Kbgen.FieldReadOf1stPartyDirType (Kbgen.FieldRead loc) (Kbgen.FieldName field) (Kbgen.ImportedName name) (Kbgen.ImportedFromDir d)))
 getFieldReadOf1stPartyImportedNameFact _ _ = Nothing
 
 isRootedAtThirdPartyImport :: Fqn.Fqn -> Bool
