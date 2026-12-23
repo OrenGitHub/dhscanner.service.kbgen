@@ -50,7 +50,7 @@ executable kbgen
         regex-tdfa,
         dhscanner-ast >= 1.6.0,
         dhscanner-bitcode >= 2.5.0,
-        dhscanner-kbgen >= 2.15.0,
+        dhscanner-kbgen >= 2.16.0,
         split,
         aeson,
         array,

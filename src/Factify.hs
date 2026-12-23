@@ -744,10 +744,23 @@ getAssignmentRelatedFacts'' (Bitcode.SrcVariableCtor var) value = getAssignmentR
 getAssignmentRelatedFacts'' _ _ = Set.empty
 
 getAssignmentRelatedFacts''' :: Bitcode.SrcVariable -> Bitcode.Value -> Set Kbgen.Fact
-getAssignmentRelatedFacts''' (Bitcode.SrcVariable _ varName) value = let
+getAssignmentRelatedFacts''' (Bitcode.SrcVariable fqn varName) value = let
     assignedValue = Kbgen.AssignedValue (Bitcode.locationValue value)
     fact = Kbgen.AssignValueToToplevelVarName assignedValue varName
-    in Set.singleton (Kbgen.AssignValueToToplevelVarNameCtor fact)
+    in Set.fromList (Kbgen.AssignValueToToplevelVarNameCtor fact : getVarResolvedTypeFact fqn varName)
+
+-- | the type of a local, only when it names an import ( `String json = ..` ,
+-- a 'java.lang.String' ) : the return type of an unknown call is no type
+getVarResolvedTypeFact :: Fqn.Fqn -> Token.VarName -> [ Kbgen.Fact ]
+getVarResolvedTypeFact fqn varName
+    | namesAnImport fqn = [ Kbgen.VarResolvedTypeCtor (Kbgen.VarResolvedType (Kbgen.LocalVar (Token.getVarNameLocation varName)) (Kbgen.ResolvedType fqn)) ]
+    | otherwise = []
+
+namesAnImport :: Fqn.Fqn -> Bool
+namesAnImport (Fqn.ThirdPartyImport _) = True
+namesAnImport (Fqn.FirstPartyImport _) = True
+namesAnImport (Fqn.FirstPartyDirImport _) = True
+namesAnImport _ = False
 
 getParamsRelatedFacts :: Kbgen.Callable -> Cfg -> Set Kbgen.Fact
 getParamsRelatedFacts callable body = getParamsRelatedFacts' callable (justParams (instructions body))
