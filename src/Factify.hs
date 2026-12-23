@@ -39,6 +39,7 @@ factifyScript' s = [
         getGatedReturnFacts (Callable.scriptBody s),
         getComparisonFacts (Callable.scriptBody s),
         getAssignmentsRelatedFacts (Callable.scriptBody s),
+        getVarTypesFacts (Callable.scriptBody s),
         getDataflowFacts (Callable.scriptBody s),
         getCalledFromFacts (Kbgen.Callable (scriptLocation s)) (Callable.scriptBody s),
         getCalledFromScriptFacts (Callable.filename s) (Callable.scriptBody s)
@@ -64,6 +65,7 @@ factifyLambda l = List.foldl' Set.union Set.empty (factifyLambda' l)
 factifyLambda' :: Callable.LambdaContent -> [ Set Kbgen.Fact ]
 factifyLambda' l = [
         getDataflowFacts (Callable.lambdaBody l),
+        getVarTypesFacts (Callable.lambdaBody l),
         getCallsRelatedFacts (Callable.lambdaBody l),
         getFieldReadsRelatedFacts (Callable.lambdaBody l),
         getParamsRelatedFacts (Kbgen.Callable (Callable.lambdaLocation l)) (Callable.lambdaBody l),
@@ -86,6 +88,7 @@ factifyFunc' f = [
         getCallsRelatedFacts (Callable.funcBody f),
         getFieldReadsRelatedFacts (Callable.funcBody f),
         getDataflowFacts (Callable.funcBody f),
+        getVarTypesFacts (Callable.funcBody f),
         getCallableRelatedFacts (Callable.funcName f) (Callable.funcLocation f),
         getParamsRelatedFacts (Kbgen.Callable (Callable.funcLocation f)) (Callable.funcBody f),
         getConstStringsRelatedFacts (Callable.funcBody f),
@@ -107,6 +110,7 @@ factifyMethod' :: Callable.MethodContent -> [ Set Kbgen.Fact ]
 factifyMethod' m = [
         getClassRelatedFacts m,
         getDataflowFacts (Callable.methodBody m),
+        getVarTypesFacts (Callable.methodBody m),
         getCallsRelatedFacts (Callable.methodBody m),
         getFieldReadsRelatedFacts (Callable.methodBody m),
         getParamsRelatedFacts (Kbgen.Callable (Callable.methodLocation m)) (Callable.methodBody m),
@@ -744,17 +748,21 @@ getAssignmentRelatedFacts'' (Bitcode.SrcVariableCtor var) value = getAssignmentR
 getAssignmentRelatedFacts'' _ _ = Set.empty
 
 getAssignmentRelatedFacts''' :: Bitcode.SrcVariable -> Bitcode.Value -> Set Kbgen.Fact
-getAssignmentRelatedFacts''' (Bitcode.SrcVariable fqn varName) value = let
+getAssignmentRelatedFacts''' (Bitcode.SrcVariable _ varName) value = let
     assignedValue = Kbgen.AssignedValue (Bitcode.locationValue value)
     fact = Kbgen.AssignValueToToplevelVarName assignedValue varName
-    in Set.fromList (Kbgen.AssignValueToToplevelVarNameCtor fact : getVarResolvedTypeFact fqn varName)
+    in Set.singleton (Kbgen.AssignValueToToplevelVarNameCtor fact)
 
--- | the type of a local, only when it names an import ( `String json = ..` ,
--- a 'java.lang.String' ) : the return type of an unknown call is no type
-getVarResolvedTypeFact :: Fqn.Fqn -> Token.VarName -> [ Kbgen.Fact ]
-getVarResolvedTypeFact fqn varName
-    | namesAnImport fqn = [ Kbgen.VarResolvedTypeCtor (Kbgen.VarResolvedType (Kbgen.LocalVar (Token.getVarNameLocation varName)) (Kbgen.ResolvedType fqn)) ]
-    | otherwise = []
+-- | the type of each local assigned in a callable's body ( any callable, not
+-- only a script ) , only when it names an import ( `String json = ..` , a
+-- 'java.lang.String' ) : the return type of an unknown call is no type
+getVarTypesFacts :: Cfg -> Set Kbgen.Fact
+getVarTypesFacts = Foldable.foldMap' getVarTypeFacts . instructions
+
+getVarTypeFacts :: Bitcode.Instruction -> Set Kbgen.Fact
+getVarTypeFacts (Bitcode.Instruction _ (Bitcode.Assign (Bitcode.AssignContent (Bitcode.SrcVariableCtor (Bitcode.SrcVariable fqn varName)) _)))
+    | namesAnImport fqn = Set.singleton (Kbgen.VarResolvedTypeCtor (Kbgen.VarResolvedType (Kbgen.LocalVar (Token.getVarNameLocation varName)) (Kbgen.ResolvedType fqn)))
+getVarTypeFacts _ = Set.empty
 
 namesAnImport :: Fqn.Fqn -> Bool
 namesAnImport (Fqn.ThirdPartyImport _) = True
