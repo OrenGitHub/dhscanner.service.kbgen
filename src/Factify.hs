@@ -784,7 +784,15 @@ getParamsRelatedFacts''' callable param = [
         getParamNameFact param,
         getParamResolvedTypeFact param,
         getParamiOfCallableFact param callable
-    ] ++ getParamAnnotationFacts param
+    ] ++ getParamAnnotationFacts param ++ getParamHas1stPartyTypeFacts param
+
+-- | a param typed by a name imported from a 1st party file ( an injected
+--   dependency, `constructor( private orders: OrderRepository )` ), as the
+--   name and the file : 'Kbgen.ParamHas1stPartyType'
+getParamHas1stPartyTypeFacts :: Bitcode.ParamDeclContent -> [ Kbgen.Fact ]
+getParamHas1stPartyTypeFacts (Bitcode.ParamDeclContent (Bitcode.ParamVariable (Fqn.FirstPartyImport (Fqn.FirstPartyImportContent f (Just n))) _ name) _) =
+    [ Kbgen.ParamHas1stPartyTypeCtor (Kbgen.ParamHas1stPartyType (Kbgen.Param (Token.getParamNameLocation name)) (Kbgen.ImportedName n) (Kbgen.ImportedFromFile f)) ]
+getParamHas1stPartyTypeFacts _ = []
 
 getParamAnnotationFacts :: Bitcode.ParamDeclContent -> [ Kbgen.Fact ]
 getParamAnnotationFacts (Bitcode.ParamDeclContent (Bitcode.ParamVariable _ _ name) annotations) = let
